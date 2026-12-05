@@ -20,6 +20,9 @@ from app.services.research_pub import ResearchPubService
 from app.services.annual_report import AnnualReportService
 from app.services.equipment_calib import EquipmentCalibService
 from app.services.standard_reg import StandardRegService
+from app.services.patrol_batch import PatrolBatchService
+from app.services.patrol_receipt import PatrolReceiptService
+from app.services.retest_order import RetestOrderService
 
 SERVICES: dict[str, BaseModuleService] = {
     "artifact_register": ArtifactRegisterService(),
@@ -40,6 +43,9 @@ SERVICES: dict[str, BaseModuleService] = {
     "annual_report": AnnualReportService(),
     "equipment_calib": EquipmentCalibService(),
     "standard_reg": StandardRegService(),
+    "patrol_batch": PatrolBatchService(),
+    "patrol_receipt": PatrolReceiptService(),
+    "retest_order": RetestOrderService(),
 }
 
 

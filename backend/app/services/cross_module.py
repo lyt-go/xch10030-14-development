@@ -455,3 +455,74 @@ def cross_snapshot() -> dict[str, Any]:
         sn[name] = {"total": len(rows), "by_status": by_status,
                      "abnormal": sum(1 for r in rows if r.get("abnormal"))}
     return sn
+
+# ── 巡查批次核销链路 ──────────────────────────────────────────────
+
+
+def patrol_batch_view(batch_no: str) -> dict[str, Any]:
+    """巡查批次核销全景：核对原批范围、实际覆盖与环境监控队列里的有效指派。
+
+    - 原巡查回执仍查得这趟实际覆盖的展柜及当时参照的环境记录；
+    - 环境监控队列里每张已派工单给出还可办的有效指派与转额外观察的点位，
+      即调控处理留给已出发人员的可核实采样范围。
+    """
+    batch = next((row for row in _rows("patrol_batch") if row.get("批次编号") == batch_no), None)
+    if batch is None:
+        return {"found": False, "批次编号": batch_no}
+
+    receipts = [row for row in _rows("patrol_receipt") if row.get("批次编号") == batch_no]
+    orders = [row for row in _rows("retest_order") if row.get("关联批次") == batch_no]
+
+    points: dict[str, Any] = batch.get("points") or {}
+    scope = list(points) or [p for p in str(batch.get("展柜范围", "")).split("、") if p]
+    # 实际覆盖：有已入账回执的点位（离线待回传的不算这趟覆盖）
+    covered = [point for point in scope
+               if any(r.get("展柜点位") == point and r.get("status") != "离线待回传"
+                      for r in receipts)]
+
+    env_by_id = {str(row.get("id")): row for row in _rows("env_monitor")}
+    env_refs: dict[str, Any] = {}
+    for receipt in receipts:
+        ref = str(receipt.get("参照环境记录") or "").strip()
+        if ref and ref in env_by_id and ref not in env_refs:
+            row = env_by_id[ref]
+            env_refs[ref] = {"id": row.get("id"), "监测区域": row.get("监测区域"),
+                             "温度": row.get("温度"), "湿度": row.get("湿度"),
+                             "监测日期": row.get("监测日期")}
+
+    queue = []
+    valid_all: list[str] = []
+    observe_all: list[str] = []
+    for order in orders:
+        assignments: dict[str, Any] = order.get("assignments") or {}
+        valid = [p for p, state in assignments.items() if state == "有效指派"]
+        observe = [p for p, state in assignments.items() if state == "额外观察"]
+        valid_all.extend(p for p in valid if p not in valid_all)
+        observe_all.extend(p for p in observe if p not in observe_all)
+        queue.append({
+            "工单编号": order.get("工单编号"),
+            "工单来源": order.get("工单来源"),
+            "status": order.get("status"),
+            "有效指派": valid,
+            "额外观察": observe,
+            "调控记录": order.get("revisions") or [],
+            "已回传凭据": order.get("synced_credentials") or [],
+        })
+
+    return {
+        "found": True,
+        "批次编号": batch_no,
+        "批次状态": batch.get("status"),
+        "原批范围": scope,
+        "点位状态": points,
+        "实际覆盖": covered,
+        "回执": [{
+            "id": r.get("id"), "展柜点位": r.get("展柜点位"), "采集凭据": r.get("采集凭据"),
+            "鉴定结果": r.get("鉴定结果"), "参照环境记录": r.get("参照环境记录"),
+            "关联工单": r.get("关联工单"), "回传方式": r.get("回传方式"),
+            "实测读数": r.get("实测读数"), "status": r.get("status"),
+        } for r in receipts],
+        "参照环境记录": env_refs,
+        "工单队列": queue,
+        "还可办": {"有效指派": valid_all, "额外观察": observe_all},
+    }

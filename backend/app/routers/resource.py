@@ -152,3 +152,9 @@ def system_health() -> dict[str, Any]:
 def cross_snapshot() -> dict[str, Any]:
     """全局跨模块数据快照，供前端仪表板使用"""
     return cross.cross_snapshot()
+
+
+@cross_router.get("/patrol-batch")
+def patrol_batch(batch_no: str = Query(...)) -> dict[str, Any]:
+    """巡查批次核销全景：原批范围、实际覆盖、回执与环境监控工单队列的有效指派"""
+    return cross.patrol_batch_view(batch_no)
